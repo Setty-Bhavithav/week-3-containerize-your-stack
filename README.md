@@ -28,7 +28,7 @@ A production-grade, containerized REST API built with **Python 3.11** and **Fast
 
 The entire stack is orchestrated using `docker-compose.yml`:
 
-1. **`app` Service:** FastApi service running on Python 3.11 slim image (exposes port `8000`).
+1. **`app` Service:** FastAPI service running on Python 3.11 slim image (exposes port `8000`).
 2. **`db` Service:** `postgres:15-alpine` database container with persistent volume storage (`postgres_data`) and automatic initialization (`init.sql`).
 3. **`redis` Service (Stretch Goal):** `redis:7-alpine` container pinged during health checks.
 
@@ -37,8 +37,11 @@ The entire stack is orchestrated using `docker-compose.yml`:
 ## 🚀 How to Run the Stack
 
 ### 1. Environment Configuration
-Create a `.env` file from `.env.example`:
+Clone the repository and set up environment variables:
 ```bash
+git clone https://github.com/Setty-Bhavithav/week-3-containerize-your-stack.git
+cd week-3-containerize-your-stack
+
 cp .env.example .env
 ```
 

@@ -4,6 +4,10 @@ from main import app
 client = TestClient(app)
 
 
+def setup_module(module):
+    client.post("/reset")
+
+
 def test_root_endpoint():
     response = client.get("/")
     assert response.status_code == 200
@@ -16,10 +20,11 @@ def test_root_endpoint():
 def test_health_endpoint():
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json()["status"] == "ok"
 
 
 def test_get_tasks():
+    client.post("/reset")
     response = client.get("/tasks")
     assert response.status_code == 200
     tasks = response.json()
@@ -28,15 +33,16 @@ def test_get_tasks():
 
 
 def test_get_single_task():
+    client.post("/reset")
     response = client.get("/tasks/1")
     assert response.status_code == 200
     assert response.json()["id"] == 1
 
 
 def test_get_task_not_found():
-    response = client.get("/tasks/99")
+    response = client.get("/tasks/999")
     assert response.status_code == 404
-    assert response.json() == {"error": "Task 99 not found"}
+    assert response.json() == {"error": "Task 999 not found"}
 
 
 def test_create_task():
@@ -65,9 +71,9 @@ def test_update_task():
 
 
 def test_update_task_not_found():
-    response = client.put("/tasks/999", json={"title": "Updated"})
+    response = client.put("/tasks/9999", json={"title": "Updated"})
     assert response.status_code == 404
-    assert response.json() == {"error": "Task 999 not found"}
+    assert response.json() == {"error": "Task 9999 not found"}
 
 
 def test_delete_task():
@@ -82,9 +88,9 @@ def test_delete_task():
 
 
 def test_delete_task_not_found():
-    response = client.delete("/tasks/999")
+    response = client.delete("/tasks/9999")
     assert response.status_code == 404
-    assert response.json() == {"error": "Task 999 not found"}
+    assert response.json() == {"error": "Task 9999 not found"}
 
 
 def test_stats_and_reset():

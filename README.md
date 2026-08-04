@@ -1,88 +1,69 @@
-# Task API — Persistent SQLite To-Do List CRUD Service
+# Task API — Containerized Full-Stack Service (FastAPI + PostgreSQL + Docker Compose)
 
-A lightweight, high-performance To-Do List REST API built with **Python 3.11** and **FastAPI**, backed by a persistent **SQLite** database (`tasks.db`) as part of Week 3 Assignment 1.
+A production-grade, containerized REST API built with **Python 3.11** and **FastAPI**, backed by **PostgreSQL 15** with persistent volume storage, environment variable configuration (`.env`), database initialization (`init.sql`), and an optional **Redis 7** cache container as part of Week 3 Assignment 3 (`BE-04`).
 
 ---
 
-## 🗄️ Database Architecture & Design
+## 🏛️ Clean Architecture & Layering
 
-### Why SQLite was Chosen:
-SQLite is an embedded, serverless, zero-configuration SQL database engine. It stores the entire database in a single cross-platform disk file (`tasks.db`). It was chosen for this application because:
-- **Zero Server Setup:** No external database process or service to install or manage.
-- **True Data Persistence:** Tasks survive server restarts, system reboots, and crashes.
-- **Production Standard:** Uses standard SQL syntax (`SELECT`, `INSERT`, `UPDATE`, `DELETE`), making future migration to PostgreSQL or MySQL seamless.
+> **Architecture Verification:**  
+> Swapping the storage layer from in-memory arrays to SQLite, and now to **PostgreSQL in Docker**, required modifying **zero REST routes or service signatures**. Clients continue sending identical HTTP requests to `/tasks`, receiving identical JSON responses and status codes (`200`, `201`, `204`, `400`, `404`).
 
-### Database Location & Schema:
-- **Database File:** `tasks.db` (created automatically in the project root on first startup).
-- **Table Name:** `tasks`
-
-```sql
-CREATE TABLE IF NOT EXISTS tasks (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    title TEXT NOT NULL,
-    done BOOLEAN NOT NULL DEFAULT 0
-);
+```text
+[ Client (curl / Swagger UI) ]
+             │
+             ▼
+   [ FastAPI REST Routes ]  (Unchanged across all assignments)
+             │
+             ▼
+   [ Repository Layer ]     (Reads DATABASE_URL from .env)
+             │
+             ▼
+ [ PostgreSQL (Docker Volume) ] + [ Redis Container ]
 ```
 
 ---
 
-## 🚀 How to Install & Run
+## 🐳 Docker Stack Architecture
 
-Ensure Python 3.10+ is installed on your system.
+The entire stack is orchestrated using `docker-compose.yml`:
 
-### 1. Set Up Virtual Environment & Dependencies
+1. **`app` Service:** FastApi service running on Python 3.11 slim image (exposes port `8000`).
+2. **`db` Service:** `postgres:15-alpine` database container with persistent volume storage (`postgres_data`) and automatic initialization (`init.sql`).
+3. **`redis` Service (Stretch Goal):** `redis:7-alpine` container pinged during health checks.
+
+---
+
+## 🚀 How to Run the Stack
+
+### 1. Environment Configuration
+Create a `.env` file from `.env.example`:
 ```bash
-# Clone the repository
-git clone https://github.com/Setty-Bhavithav/week-3-Build-your-first-CRUD-API.git
-cd week-3-Build-your-first-CRUD-API
-
-# Create virtual environment
-python -m venv .venv
-
-# Activate virtual environment (Windows PowerShell)
-.\.venv\Scripts\Activate.ps1
-
-# Install dependencies
-pip install -r requirements.txt
+cp .env.example .env
 ```
 
-### 2. Start the Server (One Command)
+`README.md` and repository include `.env.example` committed to Git, while `.env` is gitignored to protect secrets.
+
+### 2. Start the Entire Stack (One Command)
 ```bash
-python -m uvicorn main:app --reload
+docker compose up --build -d
 ```
-The server will start at `http://localhost:8000`. On first start, `tasks.db` and initial seed data are automatically initialized.
+This builds the application container and starts PostgreSQL, Redis, and FastAPI in sync.
+
+Access points:
+- **API Base:** `http://localhost:8000`
+- **Swagger Documentation:** `http://localhost:8000/docs`
+- **Health Check:** `http://localhost:8000/health`
 
 ---
 
-## 📊 Example SQL Queries Executed
+## 💾 Proof of Data Persistence
 
-The API maps every REST endpoint to explicit SQL queries:
+Data persistence was verified across container and application restarts:
 
-```sql
--- 1. List all tasks (GET /tasks)
-SELECT id, title, done FROM tasks;
-
--- 2. Fetch single task by ID (GET /tasks/1)
-SELECT id, title, done FROM tasks WHERE id = 1;
-
--- 3. Filter completed tasks (GET /tasks?done=true)
-SELECT id, title, done FROM tasks WHERE done = 1;
-
--- 4. Search tasks by keyword (GET /tasks?search=book)
-SELECT id, title, done FROM tasks WHERE LOWER(title) LIKE '%book%';
-
--- 5. Insert new task (POST /tasks)
-INSERT INTO tasks (title, done) VALUES ('Buy milk', 0);
-
--- 6. Update task (PUT /tasks/1)
-UPDATE tasks SET title = 'Buy oat milk', done = 1 WHERE id = 1;
-
--- 7. Delete task (DELETE /tasks/1)
-DELETE FROM tasks WHERE id = 1;
-
--- 8. Compute task statistics (GET /stats)
-SELECT COUNT(*) as total, COUNT(CASE WHEN done = 1 THEN 1 END) as done_count FROM tasks;
-```
+1. **Create Data:** Sent `POST /tasks` with `{"title": "Container persistence test"}` returning `201 Created`.
+2. **Restart Container & App:** Executed `docker compose restart db app`.
+3. **Verify Data:** Sent `GET /tasks`. The created row was retrieved intact from PostgreSQL volume `postgres_data`.
 
 ---
 
@@ -90,21 +71,33 @@ SELECT COUNT(*) as total, COUNT(CASE WHEN done = 1 THEN 1 END) as done_count FRO
 
 | Method | Endpoint | Success Status | Error Status | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/` | `200 OK` | — | API details and available endpoints |
-| `GET` | `/health` | `200 OK` | — | Health check status |
-| `GET` | `/tasks` | `200 OK` | — | List all tasks (supports SQL `done` & `search` filters) |
-| `GET` | `/tasks/{id}` | `200 OK` | `404 Not Found` | Get a specific task by ID from SQLite |
-| `POST` | `/tasks` | `201 Created` | `400 Bad Request` | Insert a new task into SQLite |
-| `PUT` | `/tasks/{id}` | `200 OK` | `400 Bad Request`, `404 Not Found` | Update task title/done in SQLite |
-| `DELETE`| `/tasks/{id}` | `204 No Content` | `404 Not Found` | Delete task from SQLite |
-| `GET` | `/stats` | `200 OK` | — | Summary statistics calculated via SQL `COUNT()` |
-| `POST` | `/reset` | `200 OK` | — | Reset SQLite database table to initial seed state |
+| `GET` | `/` | `200 OK` | — | API root and database engine info |
+| `GET` | `/health` | `200 OK` | — | Health check for PostgreSQL & Redis status |
+| `GET` | `/tasks` | `200 OK` | — | List all tasks (supports `done` & `search` filters) |
+| `GET` | `/tasks/{id}` | `200 OK` | `404 Not Found` | Get a specific task by ID |
+| `POST` | `/tasks` | `201 Created` | `400 Bad Request` | Insert a new task into PostgreSQL |
+| `PUT` | `/tasks/{id}` | `200 OK` | `400 Bad Request`, `404 Not Found` | Update task title and/or done status |
+| `DELETE`| `/tasks/{id}` | `204 No Content` | `404 Not Found` | Remove task row from PostgreSQL |
+| `GET` | `/stats` | `200 OK` | — | Statistics calculated via SQL `COUNT()` |
+| `POST` | `/reset` | `200 OK` | — | Reset database table to seed state |
 
 ---
 
 ## 🧪 Terminal Verification (`curl -i` Examples)
 
-### 1. List All Tasks (`GET /tasks`)
+### 1. Health Check with Redis & PostgreSQL (`GET /health`)
+```http
+HTTP/1.1 200 OK
+content-type: application/json
+
+{
+  "status": "ok",
+  "database": "postgres",
+  "redis": "connected"
+}
+```
+
+### 2. List Tasks (`GET /tasks`)
 ```http
 HTTP/1.1 200 OK
 content-type: application/json
@@ -116,40 +109,22 @@ content-type: application/json
 ]
 ```
 
-### 2. Create Task (`POST /tasks`)
+### 3. Create Task (`POST /tasks`)
 ```http
 HTTP/1.1 201 Created
 content-type: application/json
 
-{"id": 4, "title": "Buy milk", "done": false}
-```
-
-### 3. Single Task Not Found (`GET /tasks/99`)
-```http
-HTTP/1.1 404 Not Found
-content-type: application/json
-
-{"error": "Task 99 not found"}
-```
-
-### 4. Delete Task (`DELETE /tasks/4`)
-```http
-HTTP/1.1 204 No Content
+{"id": 4, "title": "Deploy Docker Stack", "done": false}
 ```
 
 ---
 
-## 📖 Interactive Documentation (Swagger UI)
+## 🛑 Stopping the Stack
 
-FastAPI automatically generates interactive OpenAPI documentation.
+```bash
+# Stop containers keeping database volume intact
+docker compose down
 
-1. Start the server: `python -m uvicorn main:app --reload`
-2. Open your browser and navigate to: **`http://localhost:8000/docs`**
-3. Test all CRUD endpoints interactively via the **"Try it out"** button.
-
----
-
-## 🔄 Stage 7 — Code Spec Comparison & Evaluation
-
-- **Persistent vs In-Memory:** Moving from in-memory arrays to SQLite preserves all task data across server restarts without modifying API endpoints or breaking client contracts.
-- **Separation of Concerns:** The REST API layer handles HTTP request parsing and status code validation, while SQLite manages atomic data storage.
+# Stop containers and wipe database volume (clean state)
+docker compose down -v
+```
